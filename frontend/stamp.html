@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>出厂盖章 · 送检盖章锁</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+</head>
+<body data-page="stamp">
+  <div class="shell">
+    <div class="topbar">
+      <div class="brand">出厂<em>合格章</em> · 送检盖章锁</div>
+      <div><span id="userbar" class="muted"></span><button id="logout-btn" class="btn ghost" type="button">退出</button></div>
+    </div>
+    <nav class="hnav">
+      <a href="/index.html">总览</a>
+      <a href="/cocoon.html">茧批分拣</a>
+      <a href="/cook.html">煮茧场次</a>
+      <a href="/denier.html">纤度封存</a>
+      <a href="/lab.html">纤度送检</a>
+      <a href="/stamp.html">出厂盖章</a>
+      <a href="/skein.html">丝绞发运</a>
+      <a href="/stubs.html">外设空桩</a>
+    </nav>
+    <div id="page-err"></div>
+    <div id="page-ok"></div>
+
+    <div class="card f14-lock-card">
+      <h2>争用锁状态</h2>
+      <div id="lock-state" class="f14-lock-state"><span class="muted">读取中…</span></div>
+      <div id="lock-traces" class="f14-lock-traces"></div>
+    </div>
+
+    <div class="grid two">
+      <div class="card">
+        <h2>盖出厂合格章（甲路径 · 同事务）</h2>
+        <p class="muted">
+          送检齐套闸与正式出厂章写入同一数据库事务，闸败则正式区无新行；
+          并发争用占锁「送检盖章锁」，双成必红。
+        </p>
+        <form id="stamp-form" class="inline">
+          <label>送检单号（与纤度样号二选一；优先按单校验本班归属）</label>
+          <input name="submit_no" list="submit-no-list" placeholder="SJ-卯班-20261204-15" />
+          <datalist id="submit-no-list"></datalist>
+          <label>或纤度样编号（按本班回执闸解析）</label>
+          <input name="sample_code" placeholder="XD-MAO-20261204-15" />
+          <label>班次</label>
+          <select name="shift_code">
+            <option value="卯班" selected>卯班</option>
+            <option value="辰班">辰班</option>
+            <option value="午班">午班</option>
+            <option value="酉班">酉班</option>
+            <option value="夜班">夜班</option>
+          </select>
+          <label>班日</label>
+          <input name="shift_date" type="date" />
+          <label>出厂章编号（留空自动生成）</label>
+          <input name="stamp_no" placeholder="CHU-卯班-20261204-xxxx" />
+          <button class="btn" type="submit">占锁并盖出厂合格章</button>
+        </form>
+        <div class="f14-tip">
+          <a class="btn ghost" href="/lab.html">先去纤度送检页登记本班回执 →</a>
+        </div>
+      </div>
+
+      <div class="card f14-incident-card">
+        <h2>事故复现口径</h2>
+        <p class="muted">
+          夹具「<strong>未送检却盖出厂章</strong>」：卯班样
+          <code>XD-MAO-20261204-14</code> 曲线已封存但无本班送检回执。
+          在左侧仅填该样号盖章，系统必须拒绝并在当班日志抄录事故原话。
+        </p>
+        <button class="btn ghost" id="incident-replay-btn" type="button">
+          一键填入事故样并尝试盖章
+        </button>
+        <p class="muted" style="margin-top:10px;">
+          并发双请求演练：<code>python3 race_sr_f14_stamp.py</code>
+        </p>
+      </div>
+    </div>
+
+    <section class="card f14-panel formal" data-f14-panel="formal" data-column="jia-formal-stamps">
+      <h2>甲栏 · 正式出厂章（落库边界）</h2>
+      <p class="muted">出厂章主键与送检单号同窗落库；缺单禁盖、一单一章。</p>
+      <div id="stamp-list"></div>
+    </section>
+
+    <section class="card">
+      <h2>当班日志 · sr_f14 拦截与盖章记录</h2>
+      <p class="muted">日志另抄「未送检却盖出厂章」与锁「送检盖章锁」，非角标改动。</p>
+      <div id="f14-events"></div>
+    </section>
+  </div>
+  <script src="/assets/app.js"></script>
+</body>
+</html>

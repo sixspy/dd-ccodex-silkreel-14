@@ -24,6 +24,7 @@ def open_db(path: Path | None = None) -> sqlite3.Connection:
     conn = sqlite3.connect(str(p), check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA busy_timeout = 8000")
     return conn
 
 
@@ -195,6 +196,62 @@ CREATE TABLE IF NOT EXISTS event_journal (
   payload TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+
+-- ===== silkreel-14 卯班纤度送检 → 出厂合格章（甲路径：同事务闸+章写入） =====
+CREATE TABLE IF NOT EXISTS lab_samples (
+  id INTEGER PRIMARY KEY,
+  sample_code TEXT NOT NULL UNIQUE,
+  shift_code TEXT NOT NULL DEFAULT '卯班',
+  shift_date TEXT NOT NULL,
+  curve_id INTEGER REFERENCES denier_curves(id),
+  denier_avg REAL NOT NULL DEFAULT 0,
+  grade TEXT NOT NULL DEFAULT '',
+  state TEXT NOT NULL DEFAULT '待送检',
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS lab_submission_orders (
+  id INTEGER PRIMARY KEY,
+  submit_no TEXT NOT NULL UNIQUE,
+  sample_code TEXT NOT NULL,
+  sample_id INTEGER REFERENCES lab_samples(id),
+  shift_code TEXT NOT NULL DEFAULT '卯班',
+  shift_date TEXT NOT NULL,
+  item_count INTEGER NOT NULL DEFAULT 1,
+  complete INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT '已送检',
+  receipt_no TEXT NOT NULL DEFAULT '',
+  submitted_by TEXT NOT NULL DEFAULT '',
+  received_by TEXT NOT NULL DEFAULT '',
+  submitted_at TEXT NOT NULL,
+  receipted_at TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  UNIQUE(sample_code, shift_date, shift_code)
+);
+
+CREATE TABLE IF NOT EXISTS factory_stamps (
+  id INTEGER PRIMARY KEY,
+  stamp_no TEXT NOT NULL UNIQUE,
+  submit_order_id INTEGER NOT NULL UNIQUE REFERENCES lab_submission_orders(id),
+  submit_no TEXT NOT NULL,
+  receipt_no TEXT NOT NULL DEFAULT '',
+  sample_code TEXT NOT NULL,
+  shift_code TEXT NOT NULL DEFAULT '卯班',
+  shift_date TEXT NOT NULL,
+  seal_text TEXT NOT NULL DEFAULT '出厂合格章',
+  lock_name TEXT NOT NULL DEFAULT '送检盖章锁',
+  lock_generation INTEGER NOT NULL DEFAULT 0,
+  actor TEXT NOT NULL,
+  stamped_at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_lab_sub_shift
+  ON lab_submission_orders(shift_date, shift_code);
+CREATE INDEX IF NOT EXISTS idx_factory_stamps_shift
+  ON factory_stamps(shift_date, shift_code);
 
 CREATE TABLE IF NOT EXISTS stub_denier_meter (
   id INTEGER PRIMARY KEY CHECK (id = 1),

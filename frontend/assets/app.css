@@ -178,3 +178,30 @@ form.inline input, form.inline select, form.inline textarea {
   border: 1px solid var(--line);
 }
 .kpi .num { font-size: 1.65rem; font-weight: 800; color: var(--rouge); }
+
+/* ===== silkreel-14 卯班送检盖章双栏 ===== */
+.badge.good { background: #f0faf4; border-color: #b7e4c7; color: #2d6a4f; }
+.badge.err { background: #fde8ea; border-color: var(--rouge-soft); color: var(--warn); }
+
+.f14-columns { align-items: start; }
+.f14-panel { margin-bottom: 0; border-top: 4px solid var(--line); }
+.f14-panel.formal { border-top-color: var(--rouge); }
+.f14-panel.mirage { border-top-color: var(--gold); }
+.f14-panel h3 { color: var(--ink); }
+.f14-panel.formal h3 { color: var(--rouge); }
+.f14-panel.mirage h3 { color: var(--gold); }
+
+.f14-invariant { border-left: 4px solid var(--rouge); background: linear-gradient(180deg, #fff, #fdf3f5); }
+.f14-incident-card { border-left: 4px solid var(--warn); }
+.f14-lock-card { border-left: 4px solid var(--gold); }
+.f14-lock-state { margin: 6px 0 10px; font-size: 0.95rem; }
+.f14-lock-traces { margin-top: 8px; }
+.f14-tip { margin-top: 12px; }
+.f14-table { font-size: 0.86rem; }
+.f14-table td { vertical-align: middle; }
+.f14-table code { font-size: 0.82rem; background: var(--silk); padding: 1px 5px; border-radius: 6px; }
+
+@media (max-width: 900px) {
+  .f14-columns { grid-template-columns: 1fr; }
+  .f14-panel { margin-bottom: 16px; }
+}

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>纤度送检 · 卯班质检室</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+</head>
+<body data-page="lab">
+  <div class="shell">
+    <div class="topbar">
+      <div class="brand">纤度<em>送检回执</em> · 卯班质检室</div>
+      <div><span id="userbar" class="muted"></span><button id="logout-btn" class="btn ghost" type="button">退出</button></div>
+    </div>
+    <nav class="hnav">
+      <a href="/index.html">总览</a>
+      <a href="/cocoon.html">茧批分拣</a>
+      <a href="/cook.html">煮茧场次</a>
+      <a href="/denier.html">纤度封存</a>
+      <a href="/lab.html">纤度送检</a>
+      <a href="/stamp.html">出厂盖章</a>
+      <a href="/skein.html">丝绞发运</a>
+      <a href="/stubs.html">外设空桩</a>
+    </nav>
+    <div id="stepbar" class="stepbar"></div>
+    <div id="page-err"></div>
+    <div id="page-ok"></div>
+
+    <div class="card f14-invariant">
+      <h2>当班口径（silkreel-14）</h2>
+      <p class="muted">
+        主链路不变量：<strong>纤度样未送检禁盖出厂合格章</strong>。卯班只认本班（同班次 + 同班日）送检回执，
+        <strong>出厂章禁抄昨日送检单</strong>。送检齐套闸与出厂章写入同一数据库事务，争用面占锁
+        <span class="badge lock">送检盖章锁</span>。
+      </p>
+    </div>
+
+    <div class="grid two">
+      <div class="card">
+        <h2>登记纤度样送检单</h2>
+        <p class="muted">填回执号即登记为「已回执·齐套」；留空则仅完成送检登记，须再补回执。</p>
+        <form id="submission-form" class="inline">
+          <label>纤度样编号（事故夹具样：XD-MAO-20261204-14）</label>
+          <input name="sample_code" required placeholder="XD-MAO-20261204-15" />
+          <label>班次</label>
+          <select name="shift_code">
+            <option value="卯班" selected>卯班</option>
+            <option value="辰班">辰班</option>
+            <option value="午班">午班</option>
+            <option value="酉班">酉班</option>
+            <option value="夜班">夜班</option>
+          </select>
+          <label>班日</label>
+          <input name="shift_date" type="date" />
+          <label>送检件数（齐套核对）</label>
+          <input name="item_count" type="number" min="1" value="3" />
+          <label>送检单号（留空自动生成）</label>
+          <input name="submit_no" placeholder="SJ-卯班-20261204-15" />
+          <label>本班送检回执号（可空）</label>
+          <input name="receipt_no" placeholder="HS-卯-20261204-15" />
+          <label>备注</label>
+          <input name="note" />
+          <button class="btn" type="submit">提交送检单</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>补登送检回执（齐套闸）</h2>
+        <p class="muted">对已登记的送检单补本班回执号，确认件数齐套后才允许进入盖章。</p>
+        <form id="receipt-form" class="inline">
+          <label>送检单 ID</label>
+          <input name="order_id" type="number" required placeholder="列表中的 ID" />
+          <label>本班回执号</label>
+          <input name="receipt_no" required placeholder="HS-卯-20261204-15" />
+          <label>齐套确认</label>
+          <select name="complete">
+            <option value="1" selected>件数齐套</option>
+            <option value="0">未齐套</option>
+          </select>
+          <button class="btn" type="submit">登记回执</button>
+        </form>
+        <div class="f14-tip">
+          <a class="btn ghost" href="/stamp.html">前往出厂盖章页 →</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>本班送检单列表</h2>
+      <div id="submission-list"></div>
+    </div>
+
+    <div class="card">
+      <h2>当班纤度样台账与送检状态</h2>
+      <div id="sample-list"></div>
+    </div>
+  </div>
+  <script src="/assets/app.js"></script>
+</body>
+</html>

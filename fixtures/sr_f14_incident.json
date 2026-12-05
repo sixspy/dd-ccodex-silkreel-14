@@ -1,0 +1,47 @@
+{
+  "scenario_id": "silkreel-14",
+  "scenario_name": "未送检却盖出厂章",
+  "title": "缫丝质检室当班日志·卯班纤度样未送检却盖出厂合格章",
+  "lock_name": "送检盖章锁",
+  "incident_phrase": "未送检却盖出厂章",
+  "shift_code": "卯班",
+  "shift_date": "2026-12-04",
+  "timezone": "Asia/Shanghai",
+  "incident_sample": {
+    "sample_code": "XD-MAO-20261204-14",
+    "curve_code": "纤-卯班-20261204-14",
+    "spindle_lane": "卯列",
+    "avg_denier": 21.3,
+    "cv_pct": 3.1,
+    "curve_sealed": true,
+    "submission_orders": [],
+    "note": "卯班纤度样曲线已封存，但未送质检室、无本班送检回执，却被盖出厂合格章"
+  },
+  "yesterday_trap": {
+    "sample_code": "XD-MAO-20261203-09",
+    "shift_code": "卯班",
+    "shift_date": "2026-12-03",
+    "submit_no": "SJ-卯班-20261203-09",
+    "receipt_no": "HS-卯-20261203-09",
+    "item_count": 3,
+    "note": "昨日卯班送检回执；今日盖章禁止抄昨日送检单"
+  },
+  "valid_today": {
+    "sample_code": "XD-MAO-20261204-15",
+    "shift_code": "卯班",
+    "shift_date": "2026-12-04",
+    "submit_no": "SJ-卯班-20261204-15",
+    "receipt_no": "HS-卯-20261204-15",
+    "item_count": 3,
+    "note": "本班已送检、回执齐套的合规样"
+  },
+  "expected": {
+    "unsubmitted_stamp_status": 400,
+    "unsubmitted_formal_rows": 0,
+    "wrong_shift_stamp_status": 400,
+    "valid_stamp_status": 200,
+    "race_success_count": 1,
+    "journal_must_contain": ["未送检却盖出厂章", "送检盖章锁"],
+    "overview_columns": ["formal", "mirage"]
+  }
+}

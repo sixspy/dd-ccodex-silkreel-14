@@ -204,6 +204,8 @@
           );
         });
       }
+      // silkreel-14 甲乙双栏：正式章落库边界 + 总览假绿巡查
+      loadF14Overview().catch(() => {});
     } catch (e) {
       flash(err, e.message, "err");
     }
@@ -507,6 +509,340 @@
     });
   }
 
+  /* ===================== silkreel-14 卯班送检盖章 ===================== */
+  function f14Today() {
+    const d = new Date();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return d.getFullYear() + "-" + m + "-" + day;
+  }
+
+  function f14Badge(text, kind) {
+    return el("span", { className: "badge " + (kind || ""), text: text });
+  }
+
+  // 与 renderTable 同形，但 render 允许返回 DOM 节点（用于彩色徽章分栏）
+  function f14Table(columns, rows) {
+    const table = el("table", { className: "data f14-table" });
+    const thead = el("thead");
+    const hr = el("tr");
+    columns.forEach((c) => hr.appendChild(el("th", { text: c.label })));
+    thead.appendChild(hr);
+    table.appendChild(thead);
+    const tbody = el("tbody");
+    (rows || []).forEach((row) => {
+      const tr = el("tr");
+      columns.forEach((c) => {
+        const v = typeof c.render === "function" ? c.render(row) : row[c.key];
+        const td = el("td");
+        if (v && v.nodeType) td.appendChild(v);
+        else td.textContent = v == null ? "" : String(v);
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    return table;
+  }
+
+  function f14ShortTime(s) {
+    return (s || "").replace("T", " ").slice(0, 19);
+  }
+
+  async function loadF14Overview() {
+    const formalHost = document.getElementById("f14-formal-list");
+    const mirageHost = document.getElementById("f14-mirage-list");
+    const kpi = document.getElementById("f14-kpi");
+    if (!formalHost && !mirageHost && !kpi) return;
+    const data = await api("/api/sr-f14/overview");
+    if (kpi) {
+      kpi.innerHTML = "";
+      const readiness = data.readiness || [];
+      const blocked = (data.blocked_events || []).filter((e) => e.verb === "sr_f14.stamp_blocked").length;
+      const items = [
+        ["正式出厂章", (data.formal_stamps || []).length],
+        ["假绿巡查样", readiness.filter((r) => r.false_green).length],
+        ["本班可盖样", readiness.filter((r) => r.stampable).length],
+        ["拦截日志", blocked],
+      ];
+      items.forEach(([label, num]) => {
+        kpi.appendChild(el("div", { className: "kpi" }, [
+          el("div", { className: "num", text: String(num) }),
+          el("div", { className: "muted", text: label }),
+        ]));
+      });
+    }
+    if (formalHost) {
+      formalHost.innerHTML = "";
+      const rows = data.formal_stamps || [];
+      if (!rows.length) {
+        formalHost.appendChild(el("p", { className: "muted", text: "本班正式区暂无出厂章行：未送检/被拦截的盖章不会落正式区。" }));
+      } else {
+        formalHost.appendChild(f14Table([
+          { key: "id", label: "章主键" },
+          { key: "stamp_no", label: "章编号" },
+          { key: "submit_no", label: "送检单号" },
+          { key: "receipt_no", label: "回执号" },
+          { key: "actor", label: "盖章人" },
+          { key: "lock_generation", label: "锁代次" },
+          { key: "stamped_at", label: "盖章时间", render: (r) => f14ShortTime(r.stamped_at) },
+        ], rows));
+      }
+    }
+    if (mirageHost) {
+      mirageHost.innerHTML = "";
+      const rows = data.readiness || [];
+      if (!rows.length) {
+        mirageHost.appendChild(el("p", { className: "muted", text: "暂无当班纤度样台账。" }));
+      } else {
+        mirageHost.appendChild(f14Table([
+          { key: "sample_code", label: "纤度样" },
+          { label: "班次/班日", render: (r) => r.shift_code + " " + r.shift_date },
+          { key: "curve_sealed", label: "曲线封存", render: (r) => (r.curve_sealed ? "已封存" : "未封存") },
+          { key: "current_submit_no", label: "本班送检单", render: (r) => r.current_submit_no || "—" },
+          {
+            label: "可盖判定",
+            render: (r) =>
+              r.stampable
+                ? f14Badge("可盖·本班回执齐套", "good")
+                : f14Badge("禁盖·假绿已拦", "err"),
+          },
+          { key: "false_green_reason", label: "巡查口径", render: (r) => r.false_green_reason || (r.stampable ? "齐套" : "—") },
+        ], rows));
+      }
+    }
+  }
+
+  async function labPage() {
+    if (!requireAuth()) return;
+    paintUserBar();
+    loadMetaStepbar();
+    const err = document.getElementById("page-err");
+    const ok = document.getElementById("page-ok");
+    const form = document.getElementById("submission-form");
+    const receiptForm = document.getElementById("receipt-form");
+    const list = document.getElementById("submission-list");
+    const sampleList = document.getElementById("sample-list");
+    const dateInput = form ? form.querySelector('[name="shift_date"]') : null;
+    if (dateInput && !dateInput.value) dateInput.value = f14Today();
+
+    async function reload() {
+      const [orders, samples] = await Promise.all([
+        api("/api/lab-submissions"),
+        api("/api/lab-samples"),
+      ]);
+      if (list) {
+        list.innerHTML = "";
+        list.appendChild(f14Table([
+          { key: "id", label: "ID" },
+          { key: "submit_no", label: "送检单号" },
+          { key: "sample_code", label: "纤度样" },
+          { label: "班次/班日", render: (r) => r.shift_code + " " + r.shift_date },
+          { key: "item_count", label: "件数" },
+          { label: "齐套", render: (r) => (r.complete ? f14Badge("齐套", "good") : f14Badge("未齐套", "lock")) },
+          { key: "status", label: "状态", render: (r) => f14Badge(r.status, r.status === "已回执" ? "good" : "lock") },
+          { key: "receipt_no", label: "回执号", render: (r) => r.receipt_no || "—" },
+        ], orders));
+      }
+      if (sampleList) {
+        sampleList.innerHTML = "";
+        sampleList.appendChild(f14Table([
+          { key: "sample_code", label: "纤度样" },
+          { label: "班次/班日", render: (r) => r.shift_code + " " + r.shift_date },
+          { key: "curve_code", label: "封存曲线", render: (r) => r.curve_code || "—" },
+          { key: "state", label: "台账状态" },
+          { key: "submit_no", label: "送检单", render: (r) => r.submit_no || "—" },
+          { key: "receipt_no", label: "回执", render: (r) => r.receipt_no || "—" },
+        ], samples));
+      }
+    }
+
+    if (form) {
+      form.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const fd = new FormData(form);
+        try {
+          const data = await api("/api/lab-submissions", {
+            method: "POST",
+            body: {
+              sample_code: (fd.get("sample_code") || "").trim(),
+              shift_code: fd.get("shift_code") || "卯班",
+              shift_date: fd.get("shift_date") || f14Today(),
+              item_count: parseInt(fd.get("item_count") || "1", 10),
+              submit_no: (fd.get("submit_no") || "").trim(),
+              receipt_no: (fd.get("receipt_no") || "").trim(),
+              note: fd.get("note") || "",
+            },
+          });
+          flash(ok, "送检单 " + data.submit_no + " 已登记（" + data.status + "）", "ok");
+          form.reset();
+          if (dateInput) dateInput.value = f14Today();
+          reload();
+        } catch (e) {
+          flash(err, e.message, "err");
+        }
+      });
+    }
+
+    if (receiptForm) {
+      receiptForm.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const fd = new FormData(receiptForm);
+        const orderId = parseInt(fd.get("order_id"), 10);
+        try {
+          const data = await api("/api/lab-submissions/" + orderId + "/receipt", {
+            method: "POST",
+            body: {
+              receipt_no: (fd.get("receipt_no") || "").trim(),
+              complete: fd.get("complete") === "1",
+            },
+          });
+          flash(ok, "回执已登记：" + data.submit_no + " → " + data.receipt_no, "ok");
+          receiptForm.reset();
+          reload();
+        } catch (e) {
+          flash(err, e.message, "err");
+        }
+      });
+    }
+
+    reload().catch((e) => flash(err, e.message, "err"));
+  }
+
+  async function stampPage() {
+    if (!requireAuth()) return;
+    paintUserBar();
+    const err = document.getElementById("page-err");
+    const ok = document.getElementById("page-ok");
+    const form = document.getElementById("stamp-form");
+    const dateInput = form ? form.querySelector('[name="shift_date"]') : null;
+    if (dateInput && !dateInput.value) dateInput.value = f14Today();
+    const lockState = document.getElementById("lock-state");
+    const lockTraces = document.getElementById("lock-traces");
+    const stampList = document.getElementById("stamp-list");
+    const eventsBox = document.getElementById("f14-events");
+    const datalist = document.getElementById("submit-no-list");
+    const replayBtn = document.getElementById("incident-replay-btn");
+
+    async function loadLock() {
+      const s = await api("/api/sr-f14/lock");
+      if (lockState) {
+        lockState.innerHTML = "";
+        if (s.holder) {
+          lockState.appendChild(f14Badge("持锁中：" + s.holder.holder + "（代次 " + s.holder.generation + "）", "lock"));
+        } else {
+          lockState.appendChild(f14Badge("「送检盖章锁」空闲，可盖章", "good"));
+        }
+      }
+      if (lockTraces) {
+        lockTraces.innerHTML = "";
+        const traces = s.traces || [];
+        if (traces.length) {
+          lockTraces.appendChild(f14Table([
+            { key: "created_at", label: "时间", render: (r) => f14ShortTime(r.created_at) },
+            { key: "actor", label: "工号" },
+            { key: "outcome", label: "争用结果", render: (r) => f14Badge(r.outcome === "won" ? "won 胜出" : "lost 落败", r.outcome === "won" ? "good" : "err") },
+          ], traces.slice(0, 12)));
+        }
+      }
+    }
+
+    async function loadStamps() {
+      const rows = await api("/api/factory-stamps");
+      if (stampList) {
+        stampList.innerHTML = "";
+        if (!rows.length) {
+          stampList.appendChild(el("p", { className: "muted", text: "正式区暂无出厂章行。" }));
+        } else {
+          stampList.appendChild(f14Table([
+            { key: "id", label: "出厂章主键" },
+            { key: "stamp_no", label: "章编号" },
+            { key: "submit_no", label: "送检单号" },
+            { key: "receipt_no", label: "本班回执号" },
+            { key: "sample_code", label: "纤度样" },
+            { label: "班次/班日", render: (r) => r.shift_code + " " + r.shift_date },
+            { key: "lock_generation", label: "锁代次" },
+            { key: "actor", label: "盖章人" },
+            { key: "stamped_at", label: "盖章时间", render: (r) => f14ShortTime(r.stamped_at) },
+          ], rows));
+        }
+      }
+    }
+
+    async function loadOrders() {
+      const rows = await api("/api/lab-submissions");
+      if (datalist) {
+        datalist.innerHTML = "";
+        rows.forEach((o) => datalist.appendChild(el("option", { value: o.submit_no })));
+      }
+    }
+
+    async function loadEvents() {
+      const data = await api("/api/sr-f14/events?limit=50");
+      if (eventsBox) {
+        eventsBox.innerHTML = "";
+        const rows = data.journal || [];
+        if (!rows.length) {
+          eventsBox.appendChild(el("p", { className: "muted", text: "暂无 sr_f14 日志。" }));
+        } else {
+          eventsBox.appendChild(f14Table([
+            { key: "created_at", label: "时间", render: (r) => f14ShortTime(r.created_at) },
+            { key: "actor", label: "工号" },
+            { key: "verb", label: "动作" },
+            { key: "subject", label: "对象" },
+            { key: "payload", label: "抄录内容", render: (r) => r.payload },
+          ], rows));
+        }
+      }
+    }
+
+    async function reloadAll() {
+      await Promise.all([loadLock(), loadStamps(), loadOrders(), loadEvents()]);
+    }
+
+    if (form) {
+      form.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const fd = new FormData(form);
+        const body = {
+          submit_no: (fd.get("submit_no") || "").trim(),
+          sample_code: (fd.get("sample_code") || "").trim(),
+          shift_code: fd.get("shift_code") || "卯班",
+          shift_date: fd.get("shift_date") || f14Today(),
+          stamp_no: (fd.get("stamp_no") || "").trim(),
+        };
+        try {
+          const data = await api("/api/factory-stamps", { method: "POST", body });
+          flash(ok, "出厂合格章已落库：章主键 #" + data.id + "，章号 " + data.stamp_no +
+            "，同窗送检单 " + data.submit_no + "，锁代次 " + data.lock_generation, "ok");
+          form.reset();
+          if (dateInput) dateInput.value = f14Today();
+          reloadAll();
+        } catch (e) {
+          flash(err, e.message, "err");
+          reloadAll();
+        }
+      });
+    }
+
+    if (replayBtn && form) {
+      replayBtn.addEventListener("click", () => {
+        const set = (name, value) => {
+          const node = form.querySelector('[name="' + name + '"]');
+          if (node) node.value = value;
+        };
+        set("submit_no", "");
+        set("sample_code", "XD-MAO-20261204-14");
+        set("shift_code", "卯班");
+        set("shift_date", "2026-12-04");
+        set("stamp_no", "");
+        form.requestSubmit();
+      });
+    }
+
+    reloadAll().catch((e) => flash(err, e.message, "err"));
+  }
+
   const page = document.body && document.body.dataset.page;
   markNav();
   if (page === "login") loginPage();
@@ -514,6 +850,8 @@
   else if (page === "cocoon") cocoonPage();
   else if (page === "cook") cookPage();
   else if (page === "denier") denierPage();
+  else if (page === "lab") labPage();
+  else if (page === "stamp") stampPage();
   else if (page === "skein") skeinPage();
   else if (page === "stubs") stubsPage();
 })();

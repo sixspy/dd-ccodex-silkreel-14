@@ -20,6 +20,8 @@
       <a href="/cocoon.html">茧批分拣</a>
       <a href="/cook.html">煮茧场次</a>
       <a href="/denier.html">纤度封存</a>
+      <a href="/lab.html">纤度送检</a>
+      <a href="/stamp.html">出厂盖章</a>
       <a href="/skein.html">丝绞发运</a>
       <a href="/stubs.html">外设空桩</a>
     </nav>
@@ -27,6 +29,28 @@
     <div id="dash-err"></div>
     <h1>工序看板</h1>
     <div id="kpi-grid" class="grid three"></div>
+
+    <h2 style="margin-top:24px;">卯班送检盖章 · 双栏账（silkreel-14）</h2>
+    <p class="muted">
+      主链路：<strong>纤度样未送检禁盖出厂合格章</strong>。甲栏钉正式落库边界，乙栏钉总览假绿巡查；
+      两栏分栏、口径同源（本班送检回执 + 送检盖章锁）。
+    </p>
+    <div id="f14-kpi" class="grid three" style="margin-bottom:14px;"></div>
+    <div class="grid two f14-columns">
+      <section class="card f14-panel formal" data-f14-panel="formal" data-column="jia-formal-stamps">
+        <h3>甲栏 · 正式出厂章（事务落库边界）</h3>
+        <p class="muted">送检齐套闸与出厂章写入同一事务；败则正式区无新行。</p>
+        <div id="f14-formal-list"></div>
+        <p class="muted" style="margin-top:8px;"><a href="/stamp.html">前往出厂盖章页 →</a></p>
+      </section>
+      <section class="card f14-panel mirage" data-f14-panel="mirage" data-column="yi-false-green-patrol">
+        <h3>乙栏 · 总览假绿巡查（未送检不得刷成可盖）</h3>
+        <p class="muted">可盖只认本班回执；曲线已封存/昨日回执只构成假绿信号。</p>
+        <div id="f14-mirage-list"></div>
+        <p class="muted" style="margin-top:8px;"><a href="/lab.html">前往纤度送检页 →</a></p>
+      </section>
+    </div>
+
     <h2 style="margin-top:24px;">主链路步进</h2>
     <div id="pipeline-list" class="grid two"></div>
   </div>

@@ -16,7 +16,9 @@ from backend import (
     cook_flow,
     denier_seal_flow,
     denier_stub,
+    factory_stamp_flow,
     identity,
+    lab_submit_flow,
     mutex,
     policy,
     reports,
@@ -54,9 +56,13 @@ def actor_from(authorization: str | None, *, write: bool = False) -> dict:
     if authorization and authorization.lower().startswith("bearer "):
         token = authorization.split(" ", 1)[1].strip()
     try:
-        return identity.require(token, write=write)
+        # 先验令牌有效性（失败 → 401），再判写权限（只读账号写 → 403）
+        user = identity.require(token, write=False)
     except PermissionError as e:
         raise HTTPException(status_code=401, detail=str(e)) from e
+    if write and user.get("role_code") == "viewer":
+        raise HTTPException(status_code=403, detail="只读账号禁止写操作")
+    return user
 
 
 def map_err(exc: Exception) -> HTTPException:
@@ -478,6 +484,211 @@ def api_ship(body: ShipBody, authorization: str | None = Header(default=None)):
         )
     except Exception as e:
         raise map_err(e) from e
+
+
+# ---------- sr-f14 卯班纤度送检 → 出厂合格章（甲路径：同事务闸+章写入） ----------
+class LabSampleBody(BaseModel):
+    sample_code: str
+    shift_code: str = "卯班"
+    shift_date: str | None = None
+    curve_id: int | None = None
+    denier_avg: float = 0.0
+    grade: str = ""
+    note: str = ""
+
+
+class LabSubmissionBody(BaseModel):
+    sample_code: str
+    submit_no: str | None = None
+    shift_code: str = "卯班"
+    shift_date: str | None = None
+    item_count: int = 1
+    complete: bool = False
+    receipt_no: str = ""
+    note: str = ""
+
+
+class ReceiptBody(BaseModel):
+    receipt_no: str
+    complete: bool = True
+    received_by: str | None = None
+
+
+class FactoryStampBody(BaseModel):
+    submission_id: int | None = None
+    submit_no: str | None = None
+    sample_code: str | None = None
+    shift_code: str = "卯班"
+    shift_date: str | None = None
+    stamp_no: str | None = None
+    seal_text: str = "出厂合格章"
+
+
+def _sr_db():
+    """sr_f14 写口使用请求级连接，保证并发双请求各持独立连接参与锁争用。"""
+    return store.open_db()
+
+
+@app.get("/api/lab-samples")
+def api_lab_samples(
+    shift_code: str | None = None,
+    shift_date: str | None = None,
+    authorization: str | None = Header(default=None),
+):
+    actor_from(authorization)
+    conn = _sr_db()
+    try:
+        return lab_submit_flow.list_samples(
+            conn, shift_code=shift_code, shift_date=shift_date
+        )
+    except Exception as e:
+        raise map_err(e) from e
+    finally:
+        conn.close()
+
+
+@app.post("/api/lab-samples")
+def api_create_lab_sample(body: LabSampleBody, authorization: str | None = Header(default=None)):
+    user = actor_from(authorization, write=True)
+    conn = _sr_db()
+    try:
+        return lab_submit_flow.register_sample(
+            conn, actor=user["login_name"], **body.model_dump()
+        )
+    except Exception as e:
+        raise map_err(e) from e
+    finally:
+        conn.close()
+
+
+@app.get("/api/lab-submissions")
+def api_lab_submissions(
+    shift_code: str | None = None,
+    shift_date: str | None = None,
+    authorization: str | None = Header(default=None),
+):
+    actor_from(authorization)
+    conn = _sr_db()
+    try:
+        return lab_submit_flow.list_submissions(
+            conn, shift_code=shift_code, shift_date=shift_date
+        )
+    except Exception as e:
+        raise map_err(e) from e
+    finally:
+        conn.close()
+
+
+@app.post("/api/lab-submissions")
+def api_create_lab_submission(
+    body: LabSubmissionBody, authorization: str | None = Header(default=None)
+):
+    user = actor_from(authorization, write=True)
+    conn = _sr_db()
+    try:
+        return lab_submit_flow.create_submission(
+            conn, actor=user["login_name"], **body.model_dump()
+        )
+    except Exception as e:
+        raise map_err(e) from e
+    finally:
+        conn.close()
+
+
+@app.post("/api/lab-submissions/{order_id}/receipt")
+def api_receipt_lab_submission(
+    order_id: int, body: ReceiptBody, authorization: str | None = Header(default=None)
+):
+    user = actor_from(authorization, write=True)
+    conn = _sr_db()
+    try:
+        return lab_submit_flow.register_receipt(
+            conn,
+            order_id,
+            receipt_no=body.receipt_no,
+            complete=body.complete,
+            received_by=body.received_by,
+            actor=user["login_name"],
+        )
+    except Exception as e:
+        raise map_err(e) from e
+    finally:
+        conn.close()
+
+
+@app.get("/api/factory-stamps")
+def api_list_factory_stamps(
+    shift_code: str | None = None,
+    shift_date: str | None = None,
+    authorization: str | None = Header(default=None),
+):
+    actor_from(authorization)
+    conn = _sr_db()
+    try:
+        return factory_stamp_flow.list_stamps(
+            conn, shift_code=shift_code, shift_date=shift_date
+        )
+    except Exception as e:
+        raise map_err(e) from e
+    finally:
+        conn.close()
+
+
+@app.post("/api/factory-stamps")
+def api_factory_stamp(body: FactoryStampBody, authorization: str | None = Header(default=None)):
+    user = actor_from(authorization, write=True)
+    conn = _sr_db()
+    try:
+        return factory_stamp_flow.stamp_factory(
+            conn, actor=user["login_name"], **body.model_dump()
+        )
+    except Exception as e:
+        raise map_err(e) from e
+    finally:
+        conn.close()
+
+
+@app.get("/api/sr-f14/overview")
+def api_sr_f14_overview(
+    shift_code: str = "卯班",
+    shift_date: str | None = None,
+    authorization: str | None = Header(default=None),
+):
+    actor_from(authorization)
+    conn = _sr_db()
+    try:
+        return reports.sr_f14_board(conn, shift_code=shift_code, shift_date=shift_date)
+    except Exception as e:
+        raise map_err(e) from e
+    finally:
+        conn.close()
+
+
+@app.get("/api/sr-f14/events")
+def api_sr_f14_events(
+    limit: int = Query(50, ge=1, le=200),
+    authorization: str | None = Header(default=None),
+):
+    actor_from(authorization)
+    conn = _sr_db()
+    try:
+        return reports.sr_f14_events(conn, limit=limit)
+    except Exception as e:
+        raise map_err(e) from e
+    finally:
+        conn.close()
+
+
+@app.get("/api/sr-f14/lock")
+def api_sr_f14_lock(authorization: str | None = Header(default=None)):
+    actor_from(authorization)
+    conn = _sr_db()
+    try:
+        return mutex.stamp_lock_state(conn)
+    except Exception as e:
+        raise map_err(e) from e
+    finally:
+        conn.close()
 
 
 # ---------- stubs ----------
